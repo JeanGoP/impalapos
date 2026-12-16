@@ -1,0 +1,15 @@
+{
+  "name": "impala-pos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Punto de venta local para licorerías",
+  "engines": {
+    "node": "^20.10.0 || 22.x || 23.x || 24.x || 25.x"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "12.9.0"
+  }
+}

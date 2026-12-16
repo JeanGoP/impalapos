@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#261a24">
+  <title>Impala POS</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar" aria-label="Menú principal">
+      <a class="brand" href="#caja" aria-label="Impala POS, punto de venta">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none"><path d="M5 7.5c1.7 4.6 4.4 6.5 8.9 7.5L24 6c-1.7 5.4-4.1 8.3-8.6 11l-1.7 5.6-2.7-5.1C7 15.4 5.3 12.3 5 7.5Z" fill="currentColor"/><path d="m12.7 14 4.1-4.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </span>
+        <span>Impala<span class="brand-accent"> POS</span></span>
+      </a>
+      <nav class="navigation" aria-label="Operación">
+        <span class="navigation-label">Operación</span>
+        <a href="#caja" data-page="caja" aria-label="Caja, punto de venta" aria-current="page"><span data-icon="register"></span><span class="nav-full-label">Punto de venta</span><span class="nav-short-label">Caja</span></a>
+        <a href="#inventario" data-page="inventario" aria-label="Inventario"><span data-icon="boxes"></span><span>Inventario</span></a>
+        <a href="#entradas" data-page="entradas" aria-label="Entradas de mercancía"><span data-icon="delivery"></span><span>Entradas</span></a>
+        <a href="#proveedores" data-page="proveedores"><span data-icon="suppliers"></span><span>Proveedores</span></a>
+        <a href="#ventas" data-page="ventas" aria-label="Historial de ventas"><span data-icon="receipt"></span><span>Ventas</span></a>
+      </nav>
+      <div class="sidebar-footer">
+        <span class="sidebar-store-icon" data-icon="store"></span>
+        <div><strong>Mi licorería</strong><small>Caja principal</small></div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="breadcrumb"><span data-icon="store"></span><span>Mi licorería</span><span class="breadcrumb-divider">/</span><strong id="breadcrumb-page">Punto de venta</strong></div>
+        <div class="topbar-meta">
+          <span class="topbar-date"><span data-icon="calendar"></span><time id="current-date"></time></span>
+          <span class="connection" id="connection"><i></i><span>Conectando</span></span>
+        </div>
+      </header>
+
+      <main id="main-content">
+        <section class="page pos-layout" id="page-caja" aria-labelledby="pos-heading">
+          <div class="catalog">
+            <div class="page-heading">
+              <h1 id="pos-heading">Punto de venta</h1>
+              <p>Vende por unidad o por caja desde el mismo inventario.</p>
+            </div>
+            <label class="search-box" for="catalog-search">
+              <span data-icon="search"></span>
+              <input id="catalog-search" type="search" placeholder="Buscar por nombre o código…" autocomplete="off">
+            </label>
+            <div class="filters" id="category-filters" aria-label="Categorías"></div>
+            <div class="section-heading">
+              <h2>Catálogo</h2>
+              <span id="catalog-count" aria-live="polite"></span>
+            </div>
+            <div class="product-grid" id="product-grid" aria-busy="true"></div>
+          </div>
+
+          <aside class="cart" id="cart" aria-labelledby="cart-heading">
+            <div class="cart-header">
+              <span class="cart-icon" data-icon="basket"></span>
+              <div><h2 id="cart-heading">Venta actual</h2><p id="cart-count">0 productos</p></div>
+              <button class="text-button cart-clear" type="button" data-action="clear-cart" title="Vaciar venta" aria-label="Vaciar venta" disabled><span data-icon="trash"></span></button>
+            </div>
+            <div id="cart-body" class="cart-body"></div>
+            <footer class="cart-footer">
+              <div class="cart-units"><span>Unidades de inventario</span><strong id="cart-units">0</strong></div>
+              <div class="total-row"><span>Total a cobrar</span><strong id="cart-total">$ 0</strong></div>
+              <button class="primary-button checkout-button" type="button" data-action="checkout" disabled><span data-icon="wallet"></span>Cobrar<span class="button-end" data-icon="arrow-right"></span></button>
+            </footer>
+          </aside>
+          <button type="button" class="primary-button mobile-cart-button" id="mobile-cart-button" data-action="view-cart" hidden><span data-icon="basket"></span><span>Ver venta</span><strong id="mobile-total"></strong></button>
+        </section>
+
+        <section class="page records-page" id="page-inventario" aria-labelledby="inventory-heading" hidden>
+          <div class="page-heading page-heading-actions">
+            <div><h1 id="inventory-heading">Inventario</h1><p>Administra existencias, presentaciones y precios.</p></div>
+            <div class="page-tools">
+              <a class="secondary-button" href="#entradas"><span data-icon="delivery"></span>Registrar entrada</a>
+              <button type="button" class="primary-button" data-action="new-product"><span data-icon="plus"></span>Nuevo producto</button>
+            </div>
+          </div>
+          <div class="record-panel">
+            <div class="record-toolbar">
+              <label class="search-box" for="inventory-search"><span data-icon="search"></span><input id="inventory-search" type="search" placeholder="Buscar por nombre o código…" autocomplete="off"></label>
+              <span id="inventory-count" aria-live="polite"></span>
+            </div>
+            <div id="inventory-list"></div>
+          </div>
+        </section>
+
+        <section class="page records-page" id="page-entradas" aria-labelledby="receiving-heading" hidden>
+          <div class="page-heading"><h1 id="receiving-heading">Entradas de mercancía</h1><p>Registra los artículos que recibes de cada proveedor.</p></div>
+          <section class="record-panel receiving-panel" aria-labelledby="new-receipt-heading">
+            <div class="receiving-section">
+              <div class="receiving-section-heading"><h2 id="new-receipt-heading">Nueva entrada</h2><a href="#proveedores" class="text-button">Maestro de proveedores</a></div>
+              <form id="receiving-form" class="receiving-fields">
+                <label class="form-field"><span>Proveedor</span><select id="receiving-supplier" name="supplierId" aria-describedby="receiving-supplier-note" required disabled><option value="">Cargando proveedores…</option></select></label>
+                <label class="form-field"><span>Factura o remisión (opcional)</span><input name="reference" maxlength="80" placeholder="Número de documento"></label>
+              </form>
+              <p id="receiving-supplier-note" class="form-help" role="status" hidden></p>
+            </div>
+            <div class="receiving-section">
+              <h3>Artículos recibidos</h3>
+              <form id="receiving-line-form" class="receiving-line-form">
+                <label class="form-field"><span>Producto</span><input id="receiving-product" name="product" list="receiving-products" placeholder="Nombre o código" autocomplete="off" required></label>
+                <datalist id="receiving-products"></datalist>
+                <label class="form-field"><span>Presentación</span><select id="receiving-size" name="size" disabled></select></label>
+                <label class="form-field" id="receiving-other-size" hidden><span>Unidades por caja</span><input name="otherSize" type="number" min="1" step="1" disabled></label>
+                <label class="form-field"><span>Cantidad</span><input name="quantity" type="number" min="1" step="1" value="1" required></label>
+                <button class="secondary-button" type="submit" disabled><span data-icon="plus"></span>Agregar artículo</button>
+              </form>
+              <p id="receiving-line-error" class="form-error" role="alert" hidden></p>
+              <div id="receiving-draft" class="receiving-draft"></div>
+            </div>
+            <div class="receiving-section receiving-footer">
+              <p id="receiving-error" class="form-error" role="alert" hidden></p>
+              <div class="receiving-total"><span>Total de unidades</span><strong id="receiving-units" aria-live="polite">0</strong></div>
+              <button class="primary-button" id="receiving-submit" type="submit" form="receiving-form" disabled><span data-icon="check"></span><span>Guardar entrada</span></button>
+            </div>
+          </section>
+          <section class="receiving-history" aria-labelledby="receipt-history-heading">
+            <div class="section-heading"><h2 id="receipt-history-heading">Historial de entradas</h2></div>
+            <div class="record-panel" id="receiving-history"></div>
+          </section>
+        </section>
+
+        <section class="page records-page" id="page-proveedores" aria-labelledby="suppliers-heading" hidden>
+          <div class="page-heading page-heading-actions">
+            <div><h1 id="suppliers-heading">Proveedores</h1><p>Administra los proveedores que participan en las entradas de mercancía.</p></div>
+            <button type="button" class="primary-button" data-action="new-supplier"><span data-icon="plus"></span>Nuevo proveedor</button>
+          </div>
+          <div class="record-panel">
+            <div class="record-toolbar">
+              <label class="search-box" for="supplier-search"><span data-icon="search"></span><input id="supplier-search" type="search" placeholder="Buscar por nombre, NIT o teléfono…" autocomplete="off"></label>
+              <span id="supplier-count" aria-live="polite"></span>
+            </div>
+            <div id="supplier-list"></div>
+          </div>
+        </section>
+
+        <section class="page records-page" id="page-ventas" aria-labelledby="sales-heading" hidden>
+          <div class="page-heading"><h1 id="sales-heading">Historial de ventas</h1><p>Consulta los cobros registrados y el detalle de cada venta.</p></div>
+          <div class="record-panel" id="sales-list"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[
+  { "sku": "CE-AG-330", "name": "Águila Original", "category": "Cerveza", "volume": "330 ml", "stock": 0, "prices": { "1": 3900, "6": 23400, "24": 92000 } },
+  { "sku": "CE-AL-330", "name": "Águila Light", "category": "Cerveza", "volume": "330 ml", "stock": 0, "prices": { "1": 3900, "6": 23400, "24": 92000 } },
+  { "sku": "CE-PO-330", "name": "Póker", "category": "Cerveza", "volume": "330 ml", "stock": 0, "prices": { "1": 3600, "6": 21600, "24": 86400 } },
+  { "sku": "CE-CO-175", "name": "Costeñita Retornable", "category": "Cerveza", "volume": "175 ml", "stock": 0, "prices": { "1": 2100, "38": 78000 } },
+  { "sku": "CE-HE-330", "name": "Heineken Original", "category": "Cerveza", "volume": "330 ml", "stock": 0, "prices": { "1": 4500, "6": 27000, "24": 108000 } },
+  { "sku": "AG-AM-750", "name": "Aguardiente Amarillo de Manzanares", "category": "Aguardiente", "volume": "750 ml", "stock": 0, "prices": { "1": 64000 } },
+  { "sku": "RO-VC-750", "name": "Ron Viejo de Caldas Tradicional", "category": "Ron", "volume": "750 ml", "stock": 0, "prices": { "1": 65000 } },
+  { "sku": "WH-JW-700", "name": "Johnnie Walker Red Label", "category": "Whisky", "volume": "700 ml", "stock": 0, "prices": { "1": 85000 } }
+]
