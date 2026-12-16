@@ -24,6 +24,7 @@
         <a href="#entradas" data-page="entradas" aria-label="Entradas de mercancía"><span data-icon="delivery"></span><span>Entradas</span></a>
         <a href="#proveedores" data-page="proveedores"><span data-icon="suppliers"></span><span>Proveedores</span></a>
         <a href="#ventas" data-page="ventas" aria-label="Historial de ventas"><span data-icon="receipt"></span><span>Ventas</span></a>
+        <a href="#informes" data-page="informes" aria-label="Informes de caja"><span data-icon="report"></span><span>Informes</span></a>
       </nav>
       <div class="sidebar-footer">
         <span class="sidebar-store-icon" data-icon="store"></span>
@@ -67,6 +68,7 @@
             </div>
             <div id="cart-body" class="cart-body"></div>
             <footer class="cart-footer">
+              <p id="register-closed" class="cart-warning" role="status" hidden>Caja cerrada por hoy. <a href="#informes">Ver cierre</a></p>
               <div class="cart-units"><span>Unidades de inventario</span><strong id="cart-units">0</strong></div>
               <div class="total-row"><span>Total a cobrar</span><strong id="cart-total">$ 0</strong></div>
               <button class="primary-button checkout-button" type="button" data-action="checkout" disabled><span data-icon="wallet"></span>Cobrar<span class="button-end" data-icon="arrow-right"></span></button>
@@ -147,6 +149,17 @@
         <section class="page records-page" id="page-ventas" aria-labelledby="sales-heading" hidden>
           <div class="page-heading"><h1 id="sales-heading">Historial de ventas</h1><p>Consulta los cobros registrados y el detalle de cada venta.</p></div>
           <div class="record-panel" id="sales-list"></div>
+        </section>
+
+        <section class="page records-page" id="page-informes" aria-labelledby="reports-heading" hidden>
+          <div class="page-heading page-heading-actions">
+            <h1 id="reports-heading">Informes de caja</h1>
+            <div class="report-date">
+              <label class="form-field"><span>Fecha</span><input id="report-date" type="date"></label>
+              <button type="button" class="secondary-button" data-action="report-today">Hoy</button>
+            </div>
+          </div>
+          <div id="daily-report" aria-live="polite"></div>
         </section>
       </main>
     </div>

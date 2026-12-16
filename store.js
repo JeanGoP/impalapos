@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const Database = require('better-sqlite3');
+const { prepareRegister } = require('./register');
 const cartagenaCatalog = require('./catalog/cartagena.json');
 
 class RequestError extends Error {
@@ -14,7 +15,7 @@ class RequestError extends Error {
 const demoSizes = [1, 6, 24, 30];
 const paymentMethods = ['efectivo', 'tarjeta', 'transferencia'];
 const applicationId = 0x49504f53;
-const schemaVersion = 6;
+const schemaVersion = 7;
 const maxCost = BigInt(Number.MAX_SAFE_INTEGER);
 
 const demoProducts = [
@@ -143,7 +144,10 @@ function initializeDatabase(db, legacyFile, seedDemo) {
     if (version < 5) {
       db.exec(fs.readFileSync(path.join(__dirname, 'migrations', '005-product-photos.sql'), 'utf8'));
     }
-    db.exec(fs.readFileSync(path.join(__dirname, 'migrations', '006-inventory-costs.sql'), 'utf8'));
+    if (version < 6) {
+      db.exec(fs.readFileSync(path.join(__dirname, 'migrations', '006-inventory-costs.sql'), 'utf8'));
+    }
+    db.exec(fs.readFileSync(path.join(__dirname, 'migrations', '007-register-close.sql'), 'utf8'));
     const insert = prepareInserts(db);
     if (version === 0) {
       const legacyData = readLegacyData(legacyFile);
@@ -336,6 +340,7 @@ function publicSupplier(supplier) {
 
 function openStore(file, { seedDemo = true } = {}) {
   const { db, insert } = openDatabase(file, seedDemo);
+  const register = prepareRegister(db, RequestError);
   const productsWithPhotos = `
     SELECT products.id, sku, name, category, volume, stock,
       costed_units AS costedUnits, stock_cost AS stockCost,
@@ -543,6 +548,8 @@ function openStore(file, { seedDemo = true } = {}) {
       }
     }
 
+    const now = new Date();
+    register.requireOpen(now);
     const products = new Map();
     const lines = [];
     let total = 0;
@@ -567,7 +574,7 @@ function openStore(file, { seedDemo = true } = {}) {
     }
 
     const totalCost = movementTotalCost(lines);
-    const sale = { id: randomUUID(), createdAt: new Date().toISOString(), method, lines, total, totalCost };
+    const sale = { id: randomUUID(), createdAt: now.toISOString(), method, lines, total, totalCost };
     if (method === 'efectivo') {
       sale.cashReceived = requireInteger(
         cashReceived ?? total,
@@ -638,6 +645,7 @@ function openStore(file, { seedDemo = true } = {}) {
   });
 
   return {
+    register,
     listProducts,
     listSales,
     listReceipts,

@@ -1,7 +1,7 @@
 'use strict';
 
 const paymentMethods = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' };
-const pages = { caja: 'Punto de venta', inventario: 'Inventario', entradas: 'Entradas de mercancía', proveedores: 'Proveedores', ventas: 'Historial de ventas' };
+const pages = { caja: 'Punto de venta', inventario: 'Inventario', entradas: 'Entradas de mercancía', proveedores: 'Proveedores', ventas: 'Historial de ventas', informes: 'Informes de caja' };
 const demoPhotoNames = [
   'Aguardiente Antioqueño', 'Ron Medellín Añejo', 'Old Parr 12 años', 'Club Colombia Dorada',
   'Absolut Original', 'José Cuervo Especial', 'Whisky Buchanan’s Deluxe', 'Cerveza Corona Extra',
@@ -10,10 +10,12 @@ const cartagenaPhotoSkus = ['CE-AG-330', 'CE-AL-330', 'CE-PO-330', 'CE-CO-175', 
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const maxPhotoBytes = 5 * 1024 * 1024;
 const currency = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
-const dateFormat = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+const timeZone = 'America/Bogota';
+const dateFormat = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone });
 const state = {
   page: '', products: [], productsStatus: 'loading', category: '', sales: [], salesStatus: 'loading', cart: new Map(),
   receipts: [], receiptsStatus: 'loading', receiptDraft: [], receiptAttempt: null, receiptBusy: false,
+  register: null, dailyReport: null,
   suppliers: [], suppliersStatus: 'loading',
 };
 
@@ -29,6 +31,7 @@ const icons = {
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   receipt: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm4 5h6m-6 4h6m-6 4h3"/>',
+  report: '<path d="M4 3v17h17M8 15v-4m5 4V7m5 8V4"/>',
   register: '<rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V4h10v7m-7-4h4m-6 9h.01M12 16h.01M16 16h.01"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
   store: '<path d="M3 10 5 4h14l2 6a2.5 2.5 0 0 1-4.5 1.5 2.7 2.7 0 0 1-4.5 0 2.7 2.7 0 0 1-4.5 0A2.5 2.5 0 0 1 3 10Zm2 3v7h14v-7m-5 7v-5h-4v5"/>',
@@ -111,6 +114,133 @@ async function loadSales() {
   renderSales();
 }
 
+let registerLoad = 0;
+async function loadRegisterStatus() {
+  const loading = ++registerLoad;
+  try {
+    const register = await request('/register');
+    if (loading !== registerLoad) return;
+    state.register = register;
+    renderCart();
+  } catch {
+    // The server verifies that the register is open when it records a sale.
+  }
+}
+
+let reportLoad = 0;
+async function loadDailyReport(date = '') {
+  const loading = ++reportLoad;
+  const target = select('#daily-report');
+  target.innerHTML = emptyState('report', 'Cargando informe…');
+  try {
+    const report = await request('/reports/daily' + (date ? `?date=${encodeURIComponent(date)}` : ''));
+    if (loading !== reportLoad) return;
+    const dateInput = select('#report-date');
+    dateInput.max = report.businessDate;
+    dateInput.value = report.date;
+    state.dailyReport = report;
+    renderDailyReport(report);
+    return report;
+  } catch (error) {
+    if (loading !== reportLoad) return;
+    state.dailyReport = null;
+    target.innerHTML = emptyState('report', 'No se pudo cargar el informe', escape(error.message), 'retry-report');
+  }
+}
+
+function renderDailyReport(report) {
+  const { closure, payments, salesCount, totalSales, grossProfit, salesWithoutCost, topProducts, lowStock } = report;
+  const moneyRow = (label, amount) => `<div><dt>${label}</dt><dd>${formatMoney(amount)}</dd></div>`;
+  const saleCostNote = salesWithoutCost
+    ? `<small class="form-help">${salesWithoutCost} ${salesWithoutCost === 1 ? 'venta sin costo completo' : 'ventas sin costo completo'}.</small>` : '';
+  const closingDetails = closure ? `
+    <p class="form-help">Cerrada el ${dateFormat.format(new Date(closure.closedAt))}</p>
+    <dl>${moneyRow('Fondo inicial', closure.initialCash)}${moneyRow('Ventas en efectivo', closure.cashSales)}
+    ${moneyRow('Efectivo esperado', closure.expectedCash)}${moneyRow('Efectivo contado', closure.countedCash)}
+    ${moneyRow('Diferencia', closure.difference)}</dl>`
+    : report.date === report.businessDate
+      ? `<p class="form-help">Caja abierta</p><button type="button" class="primary-button" data-action="close-register">${icon('check')}Cerrar caja</button>`
+      : '<p class="form-help">Sin cierre registrado.</p>';
+  select('#daily-report').innerHTML = `
+    <dl class="report-stats">
+      <div class="record-panel report-card"><dt>Ventas del día</dt><dd>${formatMoney(totalSales)}</dd></div>
+      <div class="record-panel report-card"><dt>Transacciones</dt><dd>${salesCount}</dd></div>
+      <div class="record-panel report-card"><dt>Utilidad bruta</dt><dd>${formatRecordedCost(grossProfit)}${saleCostNote}</dd></div>
+    </dl>
+    <div class="report-grid">
+      <section class="record-panel report-card"><h2>Medios de pago</h2><dl>
+        ${Object.entries(paymentMethods).map(([method, label]) => moneyRow(label, payments[method])).join('')}
+      </dl></section>
+      <section class="record-panel report-card"><h2>Cierre de caja</h2>${closingDetails}</section>
+      <section class="record-panel report-card"><h2>Productos más vendidos</h2>
+        ${topProducts.length ? `<ul class="report-list">${topProducts.map((product) => `<li>
+          <span>${escape(product.name)}<small>${unitsLabel(product.units)}</small></span><strong>${formatMoney(product.totalSales)}</strong>
+        </li>`).join('')}</ul>` : '<p class="form-help">No hubo ventas en esta fecha.</p>'}
+      </section>
+      <section class="record-panel report-card"><h2>Existencias bajas</h2><p class="form-help">Inventario actual</p>
+        ${lowStock.length ? `<ul class="report-list">${lowStock.map((product) => `<li>
+          <span>${escape(product.name)}<small>${escape(product.sku)}</small></span><strong>${unitsLabel(product.stock)}</strong>
+        </li>`).join('')}</ul>` : '<p class="form-help">Sin productos con 12 unidades o menos.</p>'}
+      </section>
+    </div>`;
+}
+
+function closeRegister() {
+  const report = state.dailyReport;
+  if (!report || report.closure || report.date !== report.businessDate) return;
+  let cashSales = report.payments.efectivo;
+  const form = showDialog('Cerrar caja', 'Al confirmar el cierre, podrás volver a vender el día siguiente.', `
+    <div class="form-row">
+      <label class="form-field"><span>Fondo inicial (COP)</span><input name="initialCash" type="number" min="0" step="1" value="0" required></label>
+      <label class="form-field"><span>Efectivo contado (COP)</span><input name="countedCash" type="number" min="0" step="1" required autofocus></label>
+    </div>
+    <p class="receipt-cash"><span>Ventas en efectivo</span><strong id="closing-sales"></strong></p>
+    <div class="dialog-total"><span>Efectivo esperado</span><strong id="closing-expected"></strong></div>
+    <p class="receipt-cash"><span>Diferencia</span><strong id="closing-difference"></strong></p>
+  `, `${cancelButton}${submitButton('Confirmar cierre')}`, async (form) => {
+    const initialCash = form.elements.initialCash.valueAsNumber;
+    const countedCash = form.elements.countedCash.valueAsNumber;
+    if (![initialCash, countedCash, initialCash + cashSales].every(Number.isSafeInteger)) {
+      formError(form, 'Revisa los valores de efectivo y del fondo inicial.');
+      return;
+    }
+    setBusy(form, true);
+    formError(form);
+    try {
+      const closure = await request('/register/close', 'POST', { date: report.date, initialCash, countedCash, expectedCashSales: cashSales });
+      ++registerLoad;
+      state.register = { businessDate: report.businessDate, closure };
+      renderCart();
+      dialog.close();
+      toast('Caja cerrada.');
+      await loadDailyReport(report.date);
+    } catch (error) {
+      let updated;
+      if (error.status === 409) updated = await loadDailyReport(report.date);
+      setBusy(form, false);
+      formError(form, error.message);
+      if (updated?.closure || (updated && updated.date !== updated.businessDate)) {
+        form.querySelector('[type="submit"]').disabled = true;
+      } else if (updated) {
+        cashSales = updated.payments.efectivo;
+        updateCashPreview();
+      }
+    }
+  });
+
+  function updateCashPreview() {
+    const initialCash = form.elements.initialCash.valueAsNumber;
+    const countedCash = form.elements.countedCash.valueAsNumber;
+    const expected = initialCash + cashSales;
+    select('#closing-sales').textContent = formatMoney(cashSales);
+    select('#closing-expected').textContent = Number.isSafeInteger(expected) ? formatMoney(expected) : '—';
+    select('#closing-difference').textContent = Number.isSafeInteger(expected) && Number.isSafeInteger(countedCash)
+      ? formatMoney(countedCash - expected) : '—';
+  }
+  form.addEventListener('input', updateCashPreview);
+  updateCashPreview();
+}
+
 let receiptLoad = 0;
 async function loadReceipts() {
   const loading = ++receiptLoad;
@@ -164,7 +294,11 @@ function changePage() {
   for (const section of document.querySelectorAll('.page')) section.hidden = section.id !== `page-${page}`;
   if (!firstVisit) window.scrollTo(0, 0);
   if (page === 'ventas') loadSales();
-  else if (page !== 'proveedores' && !firstVisit) loadProducts();
+  else if (page === 'informes') {
+    const requested = select('#report-date').value;
+    loadDailyReport(requested === state.dailyReport?.businessDate ? '' : requested);
+  } else if (page !== 'proveedores' && !firstVisit) loadProducts();
+  if (page === 'caja') loadRegisterStatus();
   if (page === 'entradas') loadReceipts();
   if (page === 'entradas' || page === 'proveedores') loadSuppliers();
 }
@@ -611,7 +745,9 @@ function renderCart() {
   select('#mobile-total').textContent = formatMoney(total);
   mobileCartButton.hidden = !lines.length;
   select('[data-action="clear-cart"]').disabled = !lines.length;
-  select('[data-action="checkout"]').disabled = !lines.length || !valid || state.productsStatus !== 'ready';
+  const registerClosed = Boolean(state.register?.closure);
+  select('#register-closed').hidden = !registerClosed;
+  select('[data-action="checkout"]').disabled = registerClosed || !lines.length || !valid || state.productsStatus !== 'ready';
   body.innerHTML = lines.length
     ? `${valid ? '' : '<p class="cart-warning" role="status">Revisa las cantidades y presentaciones disponibles antes de cobrar.</p>'}${lines.map(cartLine).join('')}`
     : `<div class="cart-empty"><span class="cart-empty-mark">${icon('basket')}</span><h3>Tu venta está vacía</h3><p>Agrega un producto del catálogo.</p></div>`;
@@ -923,6 +1059,7 @@ function checkout() {
       await loadProducts();
     } catch (error) {
       formError(form, error.status ? error.message : 'No se pudo confirmar el cobro. Pulsa Registrar venta con los mismos datos para reintentar.');
+      if (error.status === 409) loadRegisterStatus();
       if (error.status === 400 || error.status === 409) await loadProducts();
       setBusy(form, false);
       updatePayment();
@@ -1031,6 +1168,9 @@ const actions = {
   },
   'retry-products': loadProducts,
   'retry-sales': loadSales,
+  'retry-report': () => loadDailyReport(select('#report-date').value),
+  'report-today': () => loadDailyReport(),
+  'close-register': closeRegister,
   'retry-receipts': loadReceipts,
   'retry-suppliers': loadSuppliers,
   'choose-product': (button) => chooseProduct(findProduct(button.dataset.id)),
@@ -1071,6 +1211,15 @@ new IntersectionObserver(([entry]) => {
 select('#catalog-search').addEventListener('input', renderCatalog);
 select('#inventory-search').addEventListener('input', renderInventory);
 select('#supplier-search').addEventListener('input', renderSuppliers);
+select('#report-date').addEventListener('change', (event) => {
+  if (event.currentTarget.validity.valid) loadDailyReport(event.currentTarget.value);
+});
+window.addEventListener('focus', () => {
+  if (state.page === 'caja') loadRegisterStatus();
+});
+setInterval(() => {
+  if (state.page === 'caja' && state.register?.closure) loadRegisterStatus();
+}, 60_000);
 receivingSupplier.addEventListener('change', () => {
   setReceivingError('#receiving-error');
   updateReceivingSubmit();
@@ -1088,7 +1237,7 @@ receivingForm.addEventListener('submit', saveReceipt);
 window.addEventListener('hashchange', changePage);
 for (const target of document.querySelectorAll('[data-icon]')) target.innerHTML = icon(target.dataset.icon);
 const currentDate = new Date();
-select('#current-date').textContent = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }).format(currentDate);
+select('#current-date').textContent = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone }).format(currentDate);
 select('#current-date').dateTime = currentDate.toISOString();
 changePage();
 renderProducts();

@@ -15,7 +15,7 @@ ENV NODE_ENV=production \
     IMPALA_DATA_FILE=/app/data/impala-pos.db
 
 COPY --from=dependencies /app/node_modules ./node_modules
-COPY package.json server.js store.js schema.sql ./
+COPY package.json server.js store.js register.js schema.sql ./
 COPY catalog/ ./catalog/
 COPY migrations/ ./migrations/
 COPY public/ ./public/

@@ -102,6 +102,15 @@ async function api(request, response, pathname, searchParams) {
     if (method === 'GET') return sendJson(response, 200, store.listSuppliers());
     if (method === 'POST') return sendJson(response, 201, store.saveSupplier(await readJson(request)));
   }
+  if (pathname === '/api/reports/daily' && method === 'GET') {
+    return sendJson(response, 200, store.register.report(searchParams.get('date') ?? undefined));
+  }
+  if (pathname === '/api/register' && method === 'GET') {
+    return sendJson(response, 200, store.register.status());
+  }
+  if (pathname === '/api/register/close' && method === 'POST') {
+    return sendJson(response, 201, store.register.close(await readJson(request)));
+  }
   const supplierPath = /^\/api\/suppliers\/([^/]+)$/.exec(pathname);
   if (supplierPath && method === 'PUT') {
     return sendJson(response, 200, store.saveSupplier(await readJson(request), supplierPath[1]));

@@ -231,6 +231,24 @@ h1, h2, h3, p { margin: 0; }
 .data-table .actions button { min-height: 32px; padding: 5px 8px; font-size: 12px; }
 .data-table .actions button + button { margin-left: 5px; }
 .record-label { display: none; }
+.report-date { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.report-date .form-field { flex: 1 1 148px; }
+.report-date .secondary-button { min-height: 42px; }
+.report-stats, .report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 12px; margin: 0 0 12px; }
+.report-card { min-width: 0; padding: 15px; overflow-wrap: anywhere; }
+.report-card h2 { margin-bottom: 10px; font-size: 16px; }
+.report-card dt { color: var(--muted); font-size: 12px; }
+.report-card dd { margin: 0; }
+.report-stats dd { margin-top: 4px; font-size: 22px; font-weight: 700; color: var(--plum-dark); }
+.report-stats dd small { display: block; font-weight: 400; }
+.report-card dl, .report-list { margin: 0; }
+.report-card dl > div, .report-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.report-card dl dd, .report-list strong { text-align: right; font-weight: 650; }
+.report-list { padding: 0; list-style: none; }
+.report-list small { display: block; color: var(--muted); }
+.report-card .primary-button { margin-top: 12px; }
+.report-card .form-help { margin-top: 8px; }
+.cart-warning a { color: inherit; font-weight: 650; }
 .presentation-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .presentation-tags span { min-width: 24px; padding: 3px 5px; border-radius: 5px; color: var(--plum); background: var(--plum-light); text-align: center; font-size: 11px; font-weight: 650; }
 .empty-state { padding: 44px 16px; width: 100%; text-align: center; color: var(--muted); }
@@ -326,7 +344,7 @@ dialog::backdrop { background: #27132677; }
   .brand { margin: 0; }
   .brand-mark { width: 31px; height: 31px; }
   .brand-mark svg { width: 23px; height: 23px; }
-  .navigation { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+  .navigation { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
   .navigation a { gap: 5px; min-height: 44px; padding: 3px; font-size: 11px; white-space: normal; text-align: center; }
   .navigation a .icon { width: 16px; height: 16px; }
   .navigation a > span:not([data-icon], .nav-full-label) { display: inline; }
