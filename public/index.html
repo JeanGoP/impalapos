@@ -17,9 +17,12 @@
         </span>
         <span>Impala<span class="brand-accent"> POS</span></span>
       </a>
-      <nav class="navigation" aria-label="Operación">
+      <button type="button" class="menu-toggle" aria-label="Menú principal" aria-expanded="false" aria-controls="main-navigation">
+        <span data-icon="menu"></span><span data-icon="close"></span>
+      </button>
+      <nav class="navigation" id="main-navigation" aria-label="Operación">
         <span class="navigation-label">Operación</span>
-        <a href="#caja" data-page="caja" aria-label="Caja, punto de venta" aria-current="page"><span data-icon="register"></span><span class="nav-full-label">Punto de venta</span><span class="nav-short-label">Caja</span></a>
+        <a href="#caja" data-page="caja" aria-label="Caja, punto de venta" aria-current="page"><span data-icon="register"></span><span>Punto de venta</span></a>
         <a href="#inventario" data-page="inventario" aria-label="Inventario"><span data-icon="boxes"></span><span>Inventario</span></a>
         <a href="#entradas" data-page="entradas" aria-label="Entradas de mercancía"><span data-icon="delivery"></span><span>Entradas</span></a>
         <a href="#proveedores" data-page="proveedores"><span data-icon="suppliers"></span><span>Proveedores</span></a>

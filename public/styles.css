@@ -52,11 +52,11 @@ h1, h2, h3, p { margin: 0; }
 .brand-mark { display: grid; place-items: center; width: 37px; height: 37px; border: 1px solid #e3badb70; border-radius: 10px; background: #7e456f; color: #fff4fc; }
 .brand-mark svg { width: 26px; height: 26px; }
 .brand-accent { color: #e3b8df; font-size: 16px; letter-spacing: -.03em; }
+.menu-toggle { display: none; }
 .navigation { display: grid; gap: 5px; }
 .navigation-label { color: #baa7bb; padding: 0 11px 8px; font-size: 10px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
 .navigation a { display: flex; align-items: center; gap: 11px; min-height: 45px; border: 1px solid transparent; border-radius: 9px; padding: 0 10px; color: #ddd0dd; font-size: 13px; font-weight: 550; text-decoration: none; white-space: nowrap; }
 .navigation a .icon { width: 18px; height: 18px; }
-.navigation .nav-short-label { display: none; }
 .navigation a:hover { background: #ffffff0e; color: #fff; }
 .navigation a[aria-current] { background: #54304f; border-color: #a9729c36; color: #fff; font-weight: 700; }
 .navigation a[aria-current] .icon { color: #ecc5e7; }
@@ -340,14 +340,30 @@ dialog::backdrop { background: #27132677; }
 }
 @media (max-width: 700px) {
   :root { --topbar-height: 47px; }
-  .sidebar { position: sticky; inset: 0 auto auto 0; width: 100%; flex-direction: row; align-items: center; padding: 5px 10px; gap: 9px; }
+  .sidebar { position: sticky; inset: 0 auto auto 0; width: 100%; flex-direction: row; justify-content: space-between; align-items: center; padding: 5px 10px; gap: 9px; }
   .brand { margin: 0; }
+  .brand > span:last-child { display: inline; }
   .brand-mark { width: 31px; height: 31px; }
   .brand-mark svg { width: 23px; height: 23px; }
-  .navigation { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
-  .navigation a { gap: 5px; min-height: 44px; padding: 3px; font-size: 11px; white-space: normal; text-align: center; }
-  .navigation a .icon { width: 16px; height: 16px; }
-  .navigation a > span:not([data-icon], .nav-full-label) { display: inline; }
+  .menu-toggle { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 1px solid #ffffff36; border-radius: 9px; background: #ffffff10; color: inherit; }
+  .menu-toggle .icon { width: 24px; height: 24px; }
+  .menu-toggle[aria-expanded="false"] [data-icon="close"], .menu-toggle[aria-expanded="true"] [data-icon="menu"] { display: none; }
+  .navigation {
+    position: absolute;
+    inset: 100% 10px auto auto;
+    width: min(280px, calc(100% - 20px));
+    max-height: calc(100dvh - 64px);
+    overflow-y: auto;
+    display: none;
+    padding: 8px;
+    border: 1px solid #ffffff23;
+    border-radius: 10px;
+    background: var(--sidebar);
+    box-shadow: 0 12px 28px #27132640;
+  }
+  .menu-toggle[aria-expanded="true"] + .navigation { display: grid; }
+  .navigation a { justify-content: flex-start; padding: 8px 10px; white-space: normal; }
+  .navigation a > span:not([data-icon]) { display: inline; }
   .sidebar-footer { display: none; }
   .workspace { margin-left: 0; }
   .page, .topbar { padding-left: 13px; padding-right: 13px; }
@@ -415,11 +431,7 @@ dialog::backdrop { background: #27132677; }
   .price-field { grid-template-columns: repeat(2, minmax(0, 1fr)) 44px; }
   .price-field button { min-height: 44px; }
 }
-@media (max-width: 560px) {
-  .navigation a { flex-direction: column; gap: 3px; padding-inline: 1px; font-size: 10px; overflow-wrap: anywhere; }
-}
 @media (max-width: 460px) {
-  .sidebar .brand { display: none; }
   .payment-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .payment-options .option:last-child { grid-column: 1 / -1; }
 }

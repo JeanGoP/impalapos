@@ -28,6 +28,7 @@ const icons = {
   check: '<path d="m5 12 4 4L19 6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   delivery: '<path d="M2 6h13v11H2zM15 9h3l4 4v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   receipt: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm4 5h6m-6 4h6m-6 4h3"/>',
@@ -44,6 +45,8 @@ const select = (selector) => document.querySelector(selector);
 const dialog = select('#dialog');
 const cart = select('#cart');
 const mobileCartButton = select('#mobile-cart-button');
+const sidebar = select('.sidebar');
+const menuToggle = select('.menu-toggle');
 const formatMoney = (amount) => currency.format(amount);
 const formatRecordedCost = (amount) => Number.isSafeInteger(amount) ? formatMoney(amount) : 'Sin costo completo';
 const labelFor = (size) => size === 1 ? 'Unidad' : `Caja de ${size}`;
@@ -280,6 +283,7 @@ async function loadSuppliers() {
 }
 
 function changePage() {
+  closeMobileMenu();
   const destination = location.hash.slice(1);
   const page = Object.hasOwn(pages, destination) ? destination : 'caja';
   if (state.page === page) return;
@@ -301,6 +305,16 @@ function changePage() {
   if (page === 'caja') loadRegisterStatus();
   if (page === 'entradas') loadReceipts();
   if (page === 'entradas' || page === 'proveedores') loadSuppliers();
+}
+
+function closeMobileMenu(restoreFocus = false) {
+  if (menuToggle.getAttribute('aria-expanded') !== 'true') return;
+  menuToggle.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) menuToggle.focus({ preventScroll: true });
+}
+
+function closeMenuOutsideSidebar(event) {
+  if (!sidebar.contains(event.target)) closeMobileMenu();
 }
 
 function emptyState(symbol, title, description, retry) {
@@ -1202,6 +1216,18 @@ document.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-action]');
   if (button && !button.disabled) actions[button.dataset.action]?.(button);
 });
+menuToggle.addEventListener('click', () => {
+  menuToggle.setAttribute('aria-expanded', String(menuToggle.getAttribute('aria-expanded') !== 'true'));
+});
+sidebar.addEventListener('click', (event) => {
+  if (event.target.closest('a')) closeMobileMenu(true);
+});
+document.addEventListener('click', closeMenuOutsideSidebar);
+document.addEventListener('focusin', closeMenuOutsideSidebar);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !dialog.open) closeMobileMenu(true);
+});
+matchMedia('(max-width: 700px)').addEventListener('change', () => closeMobileMenu());
 dialog.addEventListener('cancel', (event) => {
   if (dialog.querySelector('form')?.dataset.busy === 'true') event.preventDefault();
 });
