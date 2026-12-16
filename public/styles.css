@@ -207,6 +207,7 @@ h1, h2, h3, p { margin: 0; }
 .receiving-line-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .receiving-line-form .form-field { flex: 1 1 102px; }
 .receiving-line-form .form-field:first-child { flex: 2 1 200px; }
+.receiving-line-form .receiving-cost-field { flex-basis: 146px; }
 .receiving-line-form .secondary-button { min-height: 38px; }
 .receiving-draft { margin-top: 12px; }
 .receiving-draft .table-wrap { border: 1px solid var(--line); border-radius: 8px; }
@@ -215,6 +216,7 @@ h1, h2, h3, p { margin: 0; }
 .receiving-footer .form-error { flex: 0 0 100%; margin: 0; text-align: right; }
 .receiving-total { display: flex; align-items: center; gap: 8px; font-weight: 650; }
 .receiving-total strong { color: var(--plum-dark); font-size: 18px; }
+.receiving-total, .receipt-cash { overflow-wrap: anywhere; }
 .receiving-history { margin-top: 22px; }
 .table-wrap { overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -372,7 +374,7 @@ dialog::backdrop { background: #27132677; }
   .receiving-section-heading { align-items: flex-start; }
   .receiving-section-heading a { text-align: right; }
   .receiving-line-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .receiving-line-form .form-field:first-child, .receiving-line-form .secondary-button { grid-column: 1 / -1; }
+  .receiving-line-form .form-field:first-child, .receiving-line-form .receiving-cost-field, .receiving-line-form .secondary-button { grid-column: 1 / -1; }
   .receiving-line-form .secondary-button, .receiving-footer .primary-button { min-height: 44px; }
   .receiving-footer .primary-button { flex: 1 1 100%; }
   .search-box input, .form-field input, .form-field select { min-height: 44px; font-size: 16px; }

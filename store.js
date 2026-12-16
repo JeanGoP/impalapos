@@ -14,6 +14,8 @@ class RequestError extends Error {
 const demoSizes = [1, 6, 24, 30];
 const paymentMethods = ['efectivo', 'tarjeta', 'transferencia'];
 const applicationId = 0x49504f53;
+const schemaVersion = 6;
+const maxCost = BigInt(Number.MAX_SAFE_INTEGER);
 
 const demoProducts = [
   ['AG-001', 'Aguardiente Antioqueño', 'Aguardiente', '750 ml', 72, 48900, [1, 6, 24, 30]],
@@ -49,25 +51,25 @@ function readLegacyData(file) {
 
 function prepareInserts(db) {
   const productRow = db.prepare(`
-    INSERT INTO products (id, sku, sku_key, name, category, volume, stock)
-    VALUES (@id, @sku, @skuKey, @name, @category, @volume, @stock)
+    INSERT INTO products (id, sku, sku_key, name, category, volume, stock, costed_units, stock_cost)
+    VALUES (@id, @sku, @skuKey, @name, @category, @volume, @stock, @costedUnits, @stockCost)
   `);
   const priceRow = db.prepare('INSERT INTO product_prices (product_id, size, price) VALUES (?, ?, ?)');
   const saleRow = db.prepare(`
-    INSERT INTO sales (id, created_at, method, total, cash_received, change_due, request_id, fingerprint)
-    VALUES (@id, @createdAt, @method, @total, @cashReceived, @change, @requestId, @fingerprint)
+    INSERT INTO sales (id, created_at, method, total, cash_received, change_due, request_id, fingerprint, total_cost)
+    VALUES (@id, @createdAt, @method, @total, @cashReceived, @change, @requestId, @fingerprint, @totalCost)
   `);
   const lineRow = db.prepare(`
-    INSERT INTO sale_lines (sale_id, position, product_id, name, size, quantity, unit_price, subtotal)
-    VALUES (@saleId, @position, @productId, @name, @size, @quantity, @unitPrice, @subtotal)
+    INSERT INTO sale_lines (sale_id, position, product_id, name, size, quantity, unit_price, subtotal, cost_subtotal)
+    VALUES (@saleId, @position, @productId, @name, @size, @quantity, @unitPrice, @subtotal, @costSubtotal)
   `);
   const receiptRow = db.prepare(`
-    INSERT INTO receipts (id, created_at, supplier, supplier_id, reference, total_units, request_id, fingerprint)
-    VALUES (@id, @createdAt, @supplier, @supplierId, @reference, @totalUnits, @requestId, @fingerprint)
+    INSERT INTO receipts (id, created_at, supplier, supplier_id, reference, total_units, request_id, fingerprint, total_cost)
+    VALUES (@id, @createdAt, @supplier, @supplierId, @reference, @totalUnits, @requestId, @fingerprint, @totalCost)
   `);
   const receiptLineRow = db.prepare(`
-    INSERT INTO receipt_lines (receipt_id, position, product_id, name, size, quantity, units)
-    VALUES (@receiptId, @position, @productId, @name, @size, @quantity, @units)
+    INSERT INTO receipt_lines (receipt_id, position, product_id, name, size, quantity, units, purchase_cost, cost_subtotal)
+    VALUES (@receiptId, @position, @productId, @name, @size, @quantity, @units, @purchaseCost, @costSubtotal)
   `);
 
   function prices({ id, prices }) {
@@ -77,14 +79,15 @@ function prepareInserts(db) {
   return {
     prices,
     product(product) {
-      productRow.run({ ...product, skuKey: product.sku.toLowerCase() });
+      const { costedUnits = 0, stockCost = 0 } = product;
+      productRow.run({ ...product, skuKey: product.sku.toLowerCase(), costedUnits, stockCost });
       prices(product);
     },
     sale(sale) {
-      const { cashReceived = null, change = null, requestId = null, fingerprint = null } = sale;
-      saleRow.run({ ...sale, cashReceived, change, requestId, fingerprint });
+      const { cashReceived = null, change = null, requestId = null, fingerprint = null, totalCost = null } = sale;
+      saleRow.run({ ...sale, cashReceived, change, requestId, fingerprint, totalCost });
       for (const [position, line] of sale.lines.entries()) {
-        lineRow.run({ ...line, saleId: sale.id, position });
+        lineRow.run({ ...line, saleId: sale.id, position, costSubtotal: line.costSubtotal ?? null });
       }
     },
     receipt(receipt) {
@@ -117,13 +120,13 @@ function initializeDatabase(db, legacyFile, seedDemo) {
   return db.transaction(() => {
     const version = db.pragma('user_version', { simple: true });
     const owner = db.pragma('application_id', { simple: true });
-    if (version === 5 && owner === applicationId) return prepareInserts(db);
+    if (version === schemaVersion && owner === applicationId) return prepareInserts(db);
     if (version === 0) {
       if (owner !== 0 || db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
         throw new Error('El archivo SQLite indicado ya contiene datos de otra aplicación.');
       }
       db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-    } else if (![1, 2, 3, 4].includes(version) || owner !== applicationId) {
+    } else if (version < 1 || version > schemaVersion || owner !== applicationId) {
       throw new Error(`Versión de base de datos no compatible: ${version}.`);
     }
 
@@ -137,7 +140,10 @@ function initializeDatabase(db, legacyFile, seedDemo) {
       db.exec(fs.readFileSync(path.join(__dirname, 'migrations', '004-suppliers.sql'), 'utf8'));
       if (version === 3) associateLegacySuppliers(db);
     }
-    db.exec(fs.readFileSync(path.join(__dirname, 'migrations', '005-product-photos.sql'), 'utf8'));
+    if (version < 5) {
+      db.exec(fs.readFileSync(path.join(__dirname, 'migrations', '005-product-photos.sql'), 'utf8'));
+    }
+    db.exec(fs.readFileSync(path.join(__dirname, 'migrations', '006-inventory-costs.sql'), 'utf8'));
     const insert = prepareInserts(db);
     if (version === 0) {
       const legacyData = readLegacyData(legacyFile);
@@ -150,7 +156,7 @@ function initializeDatabase(db, legacyFile, seedDemo) {
       }
       db.pragma(`application_id = ${applicationId}`);
     }
-    db.pragma('user_version = 5');
+    db.pragma(`user_version = ${schemaVersion}`);
     return insert;
   }).immediate();
 }
@@ -205,7 +211,7 @@ function requirePresentationSize(value) {
   return requireInteger(size, 1, 'La presentación debe contener un número entero positivo de unidades.');
 }
 
-function readMovementItems(items, message) {
+function readMovementItems(items, message, includePurchaseCost = false) {
   return items.map((item) => {
     requireObject(item, message);
     if (typeof item.productId !== 'string' && !Number.isSafeInteger(item.productId)) {
@@ -214,7 +220,11 @@ function readMovementItems(items, message) {
     const productId = requireText(String(item.productId), 'El identificador del producto', 128);
     const size = requirePresentationSize(item.size);
     const quantity = requireInteger(item.quantity, 1, 'La cantidad debe ser un número entero positivo.');
-    return { productId, size, quantity };
+    const movement = { productId, size, quantity };
+    if (includePurchaseCost && item.purchaseCost !== undefined) {
+      movement.purchaseCost = requireInteger(item.purchaseCost, 0, 'El costo de compra por presentación debe ser un número entero no negativo.');
+    }
+    return movement;
   });
 }
 
@@ -238,6 +248,33 @@ function readProduct(input, existing) {
     prices[size] = requireInteger(price, 1, 'Cada precio debe ser un número entero positivo.');
   }
   return { id: existing?.id ?? randomUUID(), sku, name, category, volume, stock, prices };
+}
+
+function requireCost(value, message) {
+  if (value > maxCost) throw new RequestError(400, message);
+  return Number(value);
+}
+
+function addInventoryCost(inventory, units, cost) {
+  inventory.stockCost = requireCost(BigInt(inventory.stockCost) + cost, 'El valor del inventario supera el límite permitido.');
+  inventory.costedUnits += units;
+}
+
+function consumeInventory(inventory, units) {
+  const uncostedUnits = inventory.stock - inventory.costedUnits;
+  const costed = Math.max(0, units - uncostedUnits);
+  // Keep fractional pesos in the pool so the last costed unit clears its full value.
+  const cost = costed === 0 ? 0 : Number(BigInt(inventory.stockCost) * BigInt(costed) / BigInt(inventory.costedUnits));
+  inventory.stock -= units;
+  inventory.costedUnits -= costed;
+  inventory.stockCost -= cost;
+  return costed === units ? cost : null;
+}
+
+function movementTotalCost(lines) {
+  if (lines.some((line) => line.costSubtotal === null)) return null;
+  const cost = lines.reduce((total, line) => total + BigInt(line.costSubtotal), 0n);
+  return requireCost(cost, 'El costo total supera el límite permitido.');
 }
 
 const maxPhotoBytes = 5 * 1024 * 1024;
@@ -274,13 +311,14 @@ function productPhotoUrl(id, version) {
   return version === null ? null : `/api/products/${encodeURIComponent(id)}/photo?v=${version}`;
 }
 
-function publicProduct({ photoProductId, photoVersion, ...product }) {
+function publicProduct({ photoProductId = null, photoVersion, costedUnits, stockCost, ...product }) {
+  product.uncostedUnits = product.stock - costedUnits;
   if (photoProductId !== null) product.photoUrl = productPhotoUrl(product.id, photoVersion);
   return product;
 }
 
-function publicSale({ id, createdAt, method, total, cashReceived, change }, lines) {
-  const sale = { id, createdAt, method, lines, total };
+function publicSale({ id, createdAt, method, total, totalCost, cashReceived, change }, lines) {
+  const sale = { id, createdAt, method, lines, total, totalCost, grossProfit: totalCost === null ? null : total - totalCost };
   if (method === 'efectivo') {
     sale.cashReceived = cashReceived;
     sale.change = change;
@@ -288,8 +326,8 @@ function publicSale({ id, createdAt, method, total, cashReceived, change }, line
   return sale;
 }
 
-function publicReceipt({ id, createdAt, supplier, supplierId, reference, totalUnits }, lines) {
-  return { id, createdAt, supplier, supplierId, reference, totalUnits, lines };
+function publicReceipt({ id, createdAt, supplier, supplierId, reference, totalUnits, totalCost }, lines) {
+  return { id, createdAt, supplier, supplierId, reference, totalUnits, totalCost, lines };
 }
 
 function publicSupplier(supplier) {
@@ -300,6 +338,7 @@ function openStore(file, { seedDemo = true } = {}) {
   const { db, insert } = openDatabase(file, seedDemo);
   const productsWithPhotos = `
     SELECT products.id, sku, name, category, volume, stock,
+      costed_units AS costedUnits, stock_cost AS stockCost,
       product_photos.product_id AS photoProductId, product_photos.version AS photoVersion
     FROM products LEFT JOIN product_photos ON product_photos.product_id = products.id
   `;
@@ -310,11 +349,14 @@ function openStore(file, { seedDemo = true } = {}) {
   const pricesByProduct = db.prepare('SELECT size, price FROM product_prices WHERE product_id = ?').raw();
   const updateProduct = db.prepare(`
     UPDATE products
-    SET sku = @sku, sku_key = @skuKey, name = @name, category = @category, volume = @volume, stock = @stock
+    SET sku = @sku, sku_key = @skuKey, name = @name, category = @category, volume = @volume,
+      stock = @stock, costed_units = @costedUnits, stock_cost = @stockCost
     WHERE id = @id
   `);
   const clearPrices = db.prepare('DELETE FROM product_prices WHERE product_id = ?');
-  const updateStock = db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?');
+  const updateStock = db.prepare(`
+    UPDATE products SET stock = @stock, costed_units = @costedUnits, stock_cost = @stockCost WHERE id = @id
+  `);
   const photoByProduct = db.prepare(`
     SELECT version, mime_type AS mimeType, content
     FROM product_photos WHERE product_id = ? AND version IS NOT NULL
@@ -327,15 +369,19 @@ function openStore(file, { seedDemo = true } = {}) {
   `);
 
   const saleColumns = `
-    id, created_at AS createdAt, method, total, cash_received AS cashReceived, change_due AS change
+    id, created_at AS createdAt, method, total, total_cost AS totalCost,
+    cash_received AS cashReceived, change_due AS change
   `;
-  const lineColumns = 'product_id AS productId, name, size, quantity, unit_price AS unitPrice, subtotal';
+  const lineColumns = 'product_id AS productId, name, size, quantity, unit_price AS unitPrice, subtotal, cost_subtotal AS costSubtotal';
   const allSales = db.prepare(`SELECT ${saleColumns} FROM sales ORDER BY sequence DESC`);
   const allLines = db.prepare(`SELECT sale_id AS saleId, ${lineColumns} FROM sale_lines ORDER BY sale_id, position`);
   const saleByRequest = db.prepare(`SELECT ${saleColumns}, fingerprint FROM sales WHERE request_id = ?`);
   const linesBySale = db.prepare(`SELECT ${lineColumns} FROM sale_lines WHERE sale_id = ? ORDER BY position`);
-  const receiptColumns = 'id, created_at AS createdAt, supplier, supplier_id AS supplierId, reference, total_units AS totalUnits';
-  const receiptLineColumns = 'product_id AS productId, name, size, quantity, units';
+  const receiptColumns = `
+    id, created_at AS createdAt, supplier, supplier_id AS supplierId, reference,
+    total_units AS totalUnits, total_cost AS totalCost
+  `;
+  const receiptLineColumns = 'product_id AS productId, name, size, quantity, units, purchase_cost AS purchaseCost, cost_subtotal AS costSubtotal';
   const allReceipts = db.prepare(`SELECT ${receiptColumns} FROM receipts ORDER BY sequence DESC`);
   const allReceiptLines = db.prepare(`
     SELECT receipt_id AS receiptId, ${receiptLineColumns}
@@ -381,7 +427,7 @@ function openStore(file, { seedDemo = true } = {}) {
   function findProduct(id) {
     const product = productById.get(id);
     if (!product) throw new RequestError(404, 'Producto no encontrado.');
-    return { ...publicProduct(product), prices: Object.fromEntries(pricesByProduct.all(id)) };
+    return { ...product, prices: Object.fromEntries(pricesByProduct.all(id)) };
   }
 
   function findProductPhoto(id) {
@@ -424,7 +470,16 @@ function openStore(file, { seedDemo = true } = {}) {
 
   const saveProduct = db.transaction((input, id) => {
     const existing = id === undefined ? undefined : findProduct(id);
-    const product = readProduct(input, existing);
+    const details = readProduct(input, existing);
+    const inventory = existing ?? { stock: 0, costedUnits: 0, stockCost: 0 };
+    if (details.stock < inventory.stock) consumeInventory(inventory, inventory.stock - details.stock);
+    inventory.stock = details.stock;
+    if (input.uncostedUnitCost !== undefined) {
+      const cost = requireInteger(input.uncostedUnitCost, 0, 'El costo por unidad debe ser un número entero no negativo.');
+      const units = inventory.stock - inventory.costedUnits;
+      addInventoryCost(inventory, units, BigInt(units) * BigInt(cost));
+    }
+    const product = { ...inventory, ...details };
     const photo = readProductPhoto(input.photo);
     const skuKey = product.sku.toLowerCase();
     const duplicate = productBySku.get(skuKey);
@@ -436,14 +491,13 @@ function openStore(file, { seedDemo = true } = {}) {
     } else {
       insert.product(product);
     }
+    const response = publicProduct(product);
     if (photo !== undefined) {
       const picture = photo ?? { version: null, mimeType: null, content: null };
       upsertPhoto.run({ id: product.id, ...picture });
-      product.photoUrl = productPhotoUrl(product.id, picture.version);
-    } else if (existing?.photoUrl !== undefined) {
-      product.photoUrl = existing.photoUrl;
+      response.photoUrl = productPhotoUrl(product.id, picture.version);
     }
-    return product;
+    return response;
   });
 
   const adjustStock = db.transaction((id, delta) => {
@@ -454,8 +508,10 @@ function openStore(file, { seedDemo = true } = {}) {
     const stock = existing.stock + delta;
     if (stock < 0) throw new RequestError(409, `Solo hay ${existing.stock} unidades disponibles.`);
     requireInteger(stock, 0, 'El inventario resultante supera el límite permitido.');
-    updateStock.run(delta, id);
-    return { ...existing, stock };
+    if (delta < 0) consumeInventory(existing, -delta);
+    else existing.stock = stock;
+    updateStock.run(existing);
+    return publicProduct(existing);
   });
 
   const recordSale = db.transaction((input) => {
@@ -487,29 +543,31 @@ function openStore(file, { seedDemo = true } = {}) {
       }
     }
 
-    const unitsByProduct = new Map();
+    const products = new Map();
     const lines = [];
     let total = 0;
     for (const { productId, size, quantity } of saleItems) {
-      const product = findProduct(productId);
+      const product = products.get(productId) ?? findProduct(productId);
       if (!Object.hasOwn(product.prices, size)) {
         throw new RequestError(400, `La presentación seleccionada no está disponible para ${product.name}.`);
       }
-      const units = (unitsByProduct.get(product.id) ?? 0) + size * quantity;
+      const units = size * quantity;
       if (units > product.stock) {
         throw new RequestError(409, `Solo hay ${product.stock} unidades de ${product.name} disponibles.`);
       }
-      unitsByProduct.set(product.id, units);
       const unitPrice = product.prices[size];
       const subtotal = unitPrice * quantity;
       total = requireInteger(total + subtotal, 1, 'El total de la venta supera el límite permitido.');
-      lines.push({ productId: product.id, name: product.name, size, quantity, unitPrice, subtotal });
+      const costSubtotal = consumeInventory(product, units);
+      lines.push({ productId, name: product.name, size, quantity, unitPrice, subtotal, costSubtotal });
+      products.set(productId, product);
     }
     if (expectedTotal !== undefined && total !== expectedTotal) {
       throw new RequestError(409, 'Los precios cambiaron. Revisa el total antes de cobrar.');
     }
 
-    const sale = { id: randomUUID(), createdAt: new Date().toISOString(), method, lines, total };
+    const totalCost = movementTotalCost(lines);
+    const sale = { id: randomUUID(), createdAt: new Date().toISOString(), method, lines, total, totalCost };
     if (method === 'efectivo') {
       sale.cashReceived = requireInteger(
         cashReceived ?? total,
@@ -518,9 +576,9 @@ function openStore(file, { seedDemo = true } = {}) {
       );
       sale.change = sale.cashReceived - total;
     }
-    for (const [productId, units] of unitsByProduct) updateStock.run(-units, productId);
+    for (const product of products.values()) updateStock.run(product);
     insert.sale({ ...sale, requestId, fingerprint });
-    return sale;
+    return publicSale(sale, lines);
   });
 
   const recordReceipt = db.transaction((input) => {
@@ -528,7 +586,7 @@ function openStore(file, { seedDemo = true } = {}) {
     if (!Array.isArray(input.items) || input.items.length === 0) {
       throw new RequestError(400, 'Agrega productos a la entrada de mercancía.');
     }
-    const items = readMovementItems(input.items, 'Cada renglón de la entrada debe indicar producto, presentación y cantidad.');
+    const items = readMovementItems(input.items, 'Cada renglón de la entrada debe indicar producto, presentación y cantidad.', true);
 
     const requestId = input.requestId === undefined
       ? undefined
@@ -554,22 +612,28 @@ function openStore(file, { seedDemo = true } = {}) {
     const { id: supplierId, name: supplier, active } = findSupplier(selection.supplierId);
     if (!active) throw new RequestError(409, 'El proveedor seleccionado está inactivo.');
 
-    const unitsByProduct = new Map();
+    const products = new Map();
     const lines = [];
     let totalUnits = 0;
-    for (const { productId, size, quantity } of items) {
-      const product = findProduct(productId);
+    for (const { productId, size, quantity, purchaseCost = null } of items) {
+      const product = products.get(productId) ?? findProduct(productId);
       const units = requireInteger(size * quantity, 1, 'La cantidad de unidades del renglón supera el límite permitido.');
-      const productUnits = (unitsByProduct.get(productId) ?? 0) + units;
-      requireInteger(product.stock + productUnits, 1, `El inventario de ${product.name} supera el límite permitido.`);
+      product.stock = requireInteger(product.stock + units, 1, `El inventario de ${product.name} supera el límite permitido.`);
       totalUnits = requireInteger(totalUnits + units, 1, 'El total de unidades de la entrada supera el límite permitido.');
-      unitsByProduct.set(productId, productUnits);
-      lines.push({ productId, name: product.name, size, quantity, units });
+      let costSubtotal = null;
+      if (purchaseCost !== null) {
+        const cost = BigInt(purchaseCost) * BigInt(quantity);
+        costSubtotal = requireCost(cost, 'El costo del renglón supera el límite permitido.');
+        addInventoryCost(product, units, cost);
+      }
+      lines.push({ productId, name: product.name, size, quantity, units, purchaseCost, costSubtotal });
+      products.set(productId, product);
     }
 
-    const receipt = { id: randomUUID(), createdAt: new Date().toISOString(), supplier, supplierId, reference, totalUnits, lines };
+    const totalCost = movementTotalCost(lines);
+    const receipt = { id: randomUUID(), createdAt: new Date().toISOString(), supplier, supplierId, reference, totalUnits, totalCost, lines };
     insert.receipt({ ...receipt, requestId, fingerprint });
-    for (const [productId, units] of unitsByProduct) updateStock.run(units, productId);
+    for (const product of products.values()) updateStock.run(product);
     return receipt;
   });
 

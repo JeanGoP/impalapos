@@ -42,6 +42,7 @@ const dialog = select('#dialog');
 const cart = select('#cart');
 const mobileCartButton = select('#mobile-cart-button');
 const formatMoney = (amount) => currency.format(amount);
+const formatRecordedCost = (amount) => Number.isSafeInteger(amount) ? formatMoney(amount) : 'Sin costo completo';
 const labelFor = (size) => size === 1 ? 'Unidad' : `Caja de ${size}`;
 const unitsLabel = (units) => `${units} ${units === 1 ? 'unidad' : 'unidades'}`;
 const countLabel = (count) => `${count} ${count === 1 ? 'producto' : 'productos'}`;
@@ -298,11 +299,12 @@ function renderSales() {
     return;
   }
   list.innerHTML = `<div class="table-wrap"><table class="data-table" role="table">
-    <thead><tr><th scope="col">Venta</th><th scope="col">Fecha y hora</th><th scope="col">Medio de pago</th><th scope="col">Total</th><th scope="col" class="actions">Detalle</th></tr></thead>
+    <thead><tr><th scope="col">Venta</th><th scope="col">Fecha y hora</th><th scope="col">Medio de pago</th><th scope="col">Total</th><th scope="col">Utilidad bruta</th><th scope="col" class="actions">Detalle</th></tr></thead>
     <tbody>${state.sales.map((sale) => `<tr><td><strong>${escape(saleCode(sale.id))}</strong></td>
     ${recordCell('Fecha y hora', dateFormat.format(new Date(sale.createdAt)))}
     ${recordCell('Medio de pago', paymentMethods[sale.method])}
     ${recordCell('Total', `<strong>${formatMoney(sale.total)}</strong>`)}
+    ${recordCell('Utilidad bruta', `<strong>${formatRecordedCost(sale.grossProfit)}</strong>`)}
     <td class="actions"><button type="button" class="secondary-button" data-action="view-sale" data-id="${escape(sale.id)}" aria-label="Ver venta ${escape(saleCode(sale.id))}">Ver venta</button></td></tr>`).join('')}</tbody>
     </table></div>`;
 }
@@ -327,11 +329,12 @@ function renderReceiptHistory() {
     return;
   }
   list.innerHTML = `<div class="table-wrap"><table class="data-table" role="table">
-    <thead><tr><th scope="col">Proveedor</th><th scope="col">Factura o remisión</th><th scope="col">Fecha y hora</th><th scope="col">Unidades</th><th scope="col" class="actions">Detalle</th></tr></thead>
+    <thead><tr><th scope="col">Proveedor</th><th scope="col">Factura o remisión</th><th scope="col">Fecha y hora</th><th scope="col">Unidades</th><th scope="col">Costo total</th><th scope="col" class="actions">Detalle</th></tr></thead>
     <tbody>${state.receipts.map((receipt) => `<tr><td><strong>${escape(receipt.supplier)}</strong></td>
     ${recordCell('Factura o remisión', escape(receipt.reference || '—'))}
     ${recordCell('Fecha y hora', dateFormat.format(new Date(receipt.createdAt)))}
     ${recordCell('Unidades', `<strong>${receipt.totalUnits}</strong>`)}
+    ${recordCell('Costo total', `<strong>${formatRecordedCost(receipt.totalCost)}</strong>`)}
     <td class="actions"><button type="button" class="secondary-button" data-action="view-receipt" data-id="${escape(receipt.id)}" aria-label="Ver entrada ${escape(saleCode(receipt.id))}">Ver entrada</button></td></tr>`).join('')}</tbody>
     </table></div>`;
 }
@@ -419,6 +422,11 @@ function updateReceivingSize() {
   other.hidden = !custom;
   receivingLineForm.elements.otherSize.disabled = !custom;
   receivingLineForm.elements.otherSize.required = custom;
+  const costLabel = select('#receiving-cost-label');
+  const costField = receivingLineForm.elements.purchaseCost;
+  costField.disabled = receivingSize.disabled;
+  if (receivingSize.disabled) costLabel.textContent = 'Costo por presentación (COP)';
+  else costLabel.textContent = receivingSize.value === '1' ? 'Costo por unidad (COP)' : 'Costo por caja (COP)';
 }
 
 function updateReceivingProduct() {
@@ -432,7 +440,10 @@ function updateReceivingProduct() {
     ? `${sizes.map((size) => `<option value="${size}">${labelFor(size)}</option>`).join('')}<option value="custom">Otra presentación</option>`
     : '<option value="">Elige un producto</option>';
   if (enabled && (previousSize === 'custom' || sizes.includes(Number(previousSize)))) receivingSize.value = previousSize;
-  if (!previousSize) receivingLineForm.elements.otherSize.value = '';
+  if (!previousSize) {
+    receivingLineForm.elements.otherSize.value = '';
+    receivingLineForm.elements.purchaseCost.value = '';
+  }
   receivingLineForm.querySelector('[type="submit"]').disabled = !enabled;
   updateReceivingSize();
 }
@@ -444,6 +455,10 @@ function renderReceivingProducts() {
 
 function receiptDraftUnits() {
   return state.receiptDraft.reduce((total, line) => total + line.size * line.quantity, 0);
+}
+
+function receiptDraftCost() {
+  return state.receiptDraft.reduce((total, line) => total + line.purchaseCost * line.quantity, 0);
 }
 
 function updateReceivingSubmit() {
@@ -460,12 +475,15 @@ function renderReceiptDraft() {
   receivingLineForm.inert = locked;
   updateReceivingSubmit();
   select('#receiving-units').textContent = String(receiptDraftUnits());
+  select('#receiving-cost-total').textContent = formatMoney(receiptDraftCost());
   draft.innerHTML = !state.receiptDraft.length ? '<p>Agrega los artículos de esta entrada.</p>' : `<div class="table-wrap"><table class="data-table" role="table">
-    <thead><tr><th scope="col">Producto</th><th scope="col">Presentación</th><th scope="col">Cantidad</th><th scope="col">Unidades</th><th scope="col" class="actions">Acciones</th></tr></thead>
+    <thead><tr><th scope="col">Producto</th><th scope="col">Presentación</th><th scope="col">Cantidad</th><th scope="col">Unidades</th><th scope="col">Costo por presentación</th><th scope="col">Subtotal</th><th scope="col" class="actions">Acciones</th></tr></thead>
     <tbody>${state.receiptDraft.map((line, index) => `<tr><td><strong>${escape(line.name)}</strong></td>
     ${recordCell('Presentación', labelFor(line.size))}
     ${recordCell('Cantidad', line.quantity)}
     ${recordCell('Unidades', line.size * line.quantity)}
+    ${recordCell('Costo por presentación', formatMoney(line.purchaseCost))}
+    ${recordCell('Subtotal', formatMoney(line.purchaseCost * line.quantity))}
     <td class="actions"><button type="button" class="text-button" data-action="remove-receipt-line" data-index="${index}" aria-label="Quitar ${escape(line.name)}" ${locked ? 'disabled' : ''}>${icon('trash')}</button></td></tr>`).join('')}</tbody>
     </table></div>`;
 }
@@ -480,11 +498,16 @@ function addReceiptLine(event) {
   }
   const size = receivingSize.value === 'custom' ? receivingLineForm.elements.otherSize.valueAsNumber : Number(receivingSize.value);
   const quantity = receivingLineForm.elements.quantity.valueAsNumber;
+  const purchaseCost = receivingLineForm.elements.purchaseCost.valueAsNumber;
   if (!Number.isSafeInteger(size) || size < 1 || !Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(receiptDraftUnits() + size * quantity)) {
     setReceivingError('#receiving-line-error', 'Revisa la cantidad y las unidades por presentación.');
     return;
   }
-  state.receiptDraft.push({ productId: product.id, size, quantity, name: product.name });
+  if (!Number.isSafeInteger(purchaseCost) || purchaseCost < 0 || !Number.isSafeInteger(receiptDraftCost() + purchaseCost * quantity)) {
+    setReceivingError('#receiving-line-error', 'Revisa el costo de compra. Ingresa un valor entero en pesos.');
+    return;
+  }
+  state.receiptDraft.push({ productId: product.id, size, quantity, purchaseCost, name: product.name });
   receivingLineForm.reset();
   updateReceivingProduct();
   setReceivingError('#receiving-line-error');
@@ -506,7 +529,7 @@ async function saveReceipt(event) {
     state.receiptAttempt = {
       supplierId,
       reference: receivingForm.elements.reference.value.trim(),
-      items: state.receiptDraft.map(({ productId, size, quantity }) => ({ productId, size, quantity })),
+      items: state.receiptDraft.map(({ productId, size, quantity, purchaseCost }) => ({ productId, size, quantity, purchaseCost })),
       requestId: requestIdentifier(),
     };
   }
@@ -706,6 +729,11 @@ function productEditor(product) {
     <div class="form-row"><label class="form-field"><span>Categoría</span><input name="category" list="inventory-categories" value="${escape(product?.category ?? '')}" maxlength="60" required></label><datalist id="inventory-categories">${categoryOptions}</datalist>
     <label class="form-field"><span>Volumen por unidad</span><input name="volume" value="${escape(product?.volume ?? '')}" placeholder="750 ml" maxlength="40" required></label></div>
     ${product ? '' : '<label class="form-field"><span>Unidades iniciales</span><input name="stock" type="number" min="0" step="1" value="0" required></label>'}
+    ${!product || product.uncostedUnits > 0 ? `
+      <label class="form-field"><span>Costo por unidad (opcional, COP)</span>
+        <input name="uncostedUnitCost" type="number" min="0" step="1" aria-describedby="product-cost-help">
+        <small class="form-help" id="product-cost-help">${product ? `Existencias sin costo: ${unitsLabel(product.uncostedUnits)}.` : 'Se aplica a las unidades iniciales.'}</small>
+      </label>` : ''}
     <fieldset class="product-picture-field">
       <legend class="option-title">Foto (opcional)</legend>
       <div class="product-picture-controls">
@@ -729,6 +757,7 @@ function productEditor(product) {
     const data = new FormData(form);
     const payload = { name: data.get('name'), sku: data.get('sku'), category: data.get('category'), volume: data.get('volume'), prices: {} };
     if (!product) payload.stock = form.elements.stock.valueAsNumber;
+    if (form.elements.uncostedUnitCost?.value) payload.uncostedUnitCost = form.elements.uncostedUnitCost.valueAsNumber;
     for (const row of form.querySelectorAll('.presentation-fields .price-field')) {
       const sizeInput = row.querySelector('[name="presentation-size"]');
       const size = sizeInput.valueAsNumber;
@@ -923,6 +952,8 @@ function showSale(sale, registered = false) {
     ${registered ? `<p class="receipt-meta">Referencia ${escape(saleCode(sale.id))}</p>` : ''}
     <ul class="receipt-lines">${sale.lines.map((line) => `<li><div>${escape(line.name)}<small>${line.quantity} × ${labelFor(line.size)} · ${formatMoney(line.unitPrice)}</small></div><strong>${formatMoney(line.subtotal)}</strong></li>`).join('')}</ul>
     <div class="dialog-total"><span>Total cobrado</span><strong>${formatMoney(sale.total)}</strong></div>
+    <p class="receipt-cash"><span>Costo de los artículos</span><strong>${formatRecordedCost(sale.totalCost)}</strong></p>
+    <p class="receipt-cash"><span>Utilidad bruta</span><strong>${formatRecordedCost(sale.grossProfit)}</strong></p>
     ${sale.method === 'efectivo' ? `<p class="receipt-cash"><span>Efectivo recibido</span><strong>${formatMoney(sale.cashReceived)}</strong></p><p class="receipt-cash"><span>Cambio</span><strong>${formatMoney(sale.change)}</strong></p>` : ''}
     `, `<button type="button" class="primary-button" data-action="close-dialog">${registered ? 'Listo' : 'Cerrar'}</button>`);
 }
@@ -931,8 +962,11 @@ function showReceipt(receipt) {
   const date = dateFormat.format(new Date(receipt.createdAt));
   showDialog(`Entrada ${saleCode(receipt.id)}`, `${receipt.supplier} · ${date}`, `
     ${receipt.reference ? `<p class="receipt-meta">Factura o remisión · ${escape(receipt.reference)}</p>` : ''}
-    <ul class="receipt-lines">${receipt.lines.map((line) => `<li><div>${escape(line.name)}<small>${line.quantity} × ${labelFor(line.size)}</small></div><strong>${unitsLabel(line.units)}</strong></li>`).join('')}</ul>
+    <ul class="receipt-lines">${receipt.lines.map((line) => `<li><div>${escape(line.name)}
+      <small>${line.quantity} × ${labelFor(line.size)} · ${unitsLabel(line.units)}</small>
+      <small>Costo por presentación · ${formatRecordedCost(line.purchaseCost)}</small></div><strong>${formatRecordedCost(line.costSubtotal)}</strong></li>`).join('')}</ul>
     <div class="dialog-total"><span>Unidades recibidas</span><strong>${receipt.totalUnits}</strong></div>
+    <p class="receipt-cash"><span>Costo total</span><strong>${formatRecordedCost(receipt.totalCost)}</strong></p>
     `, '<button type="button" class="primary-button" data-action="close-dialog">Cerrar</button>');
 }
 
@@ -1045,7 +1079,10 @@ receivingProductInput.addEventListener('input', () => {
   setReceivingError('#receiving-line-error');
   updateReceivingProduct();
 });
-receivingSize.addEventListener('change', updateReceivingSize);
+receivingSize.addEventListener('change', () => {
+  receivingLineForm.elements.purchaseCost.value = '';
+  updateReceivingSize();
+});
 receivingLineForm.addEventListener('submit', addReceiptLine);
 receivingForm.addEventListener('submit', saveReceipt);
 window.addEventListener('hashchange', changePage);

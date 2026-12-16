@@ -111,6 +111,7 @@
                 <label class="form-field"><span>Presentación</span><select id="receiving-size" name="size" disabled></select></label>
                 <label class="form-field" id="receiving-other-size" hidden><span>Unidades por caja</span><input name="otherSize" type="number" min="1" step="1" disabled></label>
                 <label class="form-field"><span>Cantidad</span><input name="quantity" type="number" min="1" step="1" value="1" required></label>
+                <label class="form-field receiving-cost-field"><span id="receiving-cost-label">Costo por presentación (COP)</span><input name="purchaseCost" type="number" min="0" step="1" placeholder="0" required disabled></label>
                 <button class="secondary-button" type="submit" disabled><span data-icon="plus"></span>Agregar artículo</button>
               </form>
               <p id="receiving-line-error" class="form-error" role="alert" hidden></p>
@@ -119,6 +120,7 @@
             <div class="receiving-section receiving-footer">
               <p id="receiving-error" class="form-error" role="alert" hidden></p>
               <div class="receiving-total"><span>Total de unidades</span><strong id="receiving-units" aria-live="polite">0</strong></div>
+              <div class="receiving-total"><span>Costo total</span><strong id="receiving-cost-total" aria-live="polite">$ 0</strong></div>
               <button class="primary-button" id="receiving-submit" type="submit" form="receiving-form" disabled><span data-icon="check"></span><span>Guardar entrada</span></button>
             </div>
           </section>
