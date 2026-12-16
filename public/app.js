@@ -39,6 +39,8 @@ const icons = {
 
 const select = (selector) => document.querySelector(selector);
 const dialog = select('#dialog');
+const cart = select('#cart');
+const mobileCartButton = select('#mobile-cart-button');
 const formatMoney = (amount) => currency.format(amount);
 const labelFor = (size) => size === 1 ? 'Unidad' : `Caja de ${size}`;
 const unitsLabel = (units) => `${units} ${units === 1 ? 'unidad' : 'unidades'}`;
@@ -255,6 +257,10 @@ function renderCatalog() {
     : emptyState('search', 'No se encontraron productos', 'Prueba con otro nombre, código o categoría.');
 }
 
+function recordCell(label, content) {
+  return `<td><span class="record-label" aria-hidden="true">${label}</span>${content}</td>`;
+}
+
 function renderInventory() {
   const list = select('#inventory-list');
   const count = select('#inventory-count');
@@ -269,13 +275,13 @@ function renderInventory() {
     list.innerHTML = emptyState('boxes', 'No se encontraron productos', 'Busca otro producto o agrega uno nuevo.');
     return;
   }
-  list.innerHTML = `<div class="table-wrap"><table class="data-table">
+  list.innerHTML = `<div class="table-wrap"><table class="data-table" role="table">
     <thead><tr><th scope="col">Producto</th><th scope="col">Categoría</th><th scope="col">Existencias</th><th scope="col">Presentaciones</th><th scope="col" class="actions">Acciones</th></tr></thead>
     <tbody>${products.map((product) => `<tr>
       <td><strong>${escape(product.name)}</strong><small>${escape(product.sku)} · ${escape(product.volume)}</small></td>
-      <td>${escape(product.category)}</td>
-      <td>${stockPill(product.stock)}</td>
-      <td><div class="presentation-tags">${sizesFor(product).map((size) => `<span title="${labelFor(size)} · ${formatMoney(product.prices[size])}">${size}</span>`).join('')}</div></td>
+      ${recordCell('Categoría', escape(product.category))}
+      ${recordCell('Existencias', stockPill(product.stock))}
+      ${recordCell('Presentaciones', `<div class="presentation-tags">${sizesFor(product).map((size) => `<span title="${labelFor(size)} · ${formatMoney(product.prices[size])}">${size}</span>`).join('')}</div>`)}
       <td class="actions"><button type="button" class="secondary-button" data-action="adjust-stock" data-id="${escape(product.id)}" aria-label="Ajustar existencias de ${escape(product.name)}">Ajustar</button><button type="button" class="text-button" data-action="edit-product" data-id="${escape(product.id)}" aria-label="Editar ${escape(product.name)}">Editar</button></td>
     </tr>`).join('')}</tbody></table></div>`;
 }
@@ -291,10 +297,12 @@ function renderSales() {
     list.innerHTML = emptyState('receipt', 'Aún no hay ventas', 'Los cobros registrados aparecerán aquí.');
     return;
   }
-  list.innerHTML = `<div class="table-wrap"><table class="data-table">
+  list.innerHTML = `<div class="table-wrap"><table class="data-table" role="table">
     <thead><tr><th scope="col">Venta</th><th scope="col">Fecha y hora</th><th scope="col">Medio de pago</th><th scope="col">Total</th><th scope="col" class="actions">Detalle</th></tr></thead>
-    <tbody>${state.sales.map((sale) => `<tr><td><strong>${escape(saleCode(sale.id))}</strong></td><td>${dateFormat.format(new Date(sale.createdAt))}</td>
-    <td>${paymentMethods[sale.method]}</td><td><strong>${formatMoney(sale.total)}</strong></td>
+    <tbody>${state.sales.map((sale) => `<tr><td><strong>${escape(saleCode(sale.id))}</strong></td>
+    ${recordCell('Fecha y hora', dateFormat.format(new Date(sale.createdAt)))}
+    ${recordCell('Medio de pago', paymentMethods[sale.method])}
+    ${recordCell('Total', `<strong>${formatMoney(sale.total)}</strong>`)}
     <td class="actions"><button type="button" class="secondary-button" data-action="view-sale" data-id="${escape(sale.id)}" aria-label="Ver venta ${escape(saleCode(sale.id))}">Ver venta</button></td></tr>`).join('')}</tbody>
     </table></div>`;
 }
@@ -318,10 +326,12 @@ function renderReceiptHistory() {
     list.innerHTML = emptyState('delivery', 'Aún no hay entradas registradas');
     return;
   }
-  list.innerHTML = `<div class="table-wrap"><table class="data-table">
+  list.innerHTML = `<div class="table-wrap"><table class="data-table" role="table">
     <thead><tr><th scope="col">Proveedor</th><th scope="col">Factura o remisión</th><th scope="col">Fecha y hora</th><th scope="col">Unidades</th><th scope="col" class="actions">Detalle</th></tr></thead>
-    <tbody>${state.receipts.map((receipt) => `<tr><td><strong>${escape(receipt.supplier)}</strong></td><td>${escape(receipt.reference || '—')}</td>
-    <td>${dateFormat.format(new Date(receipt.createdAt))}</td><td><strong>${receipt.totalUnits}</strong></td>
+    <tbody>${state.receipts.map((receipt) => `<tr><td><strong>${escape(receipt.supplier)}</strong></td>
+    ${recordCell('Factura o remisión', escape(receipt.reference || '—'))}
+    ${recordCell('Fecha y hora', dateFormat.format(new Date(receipt.createdAt)))}
+    ${recordCell('Unidades', `<strong>${receipt.totalUnits}</strong>`)}
     <td class="actions"><button type="button" class="secondary-button" data-action="view-receipt" data-id="${escape(receipt.id)}" aria-label="Ver entrada ${escape(saleCode(receipt.id))}">Ver entrada</button></td></tr>`).join('')}</tbody>
     </table></div>`;
 }
@@ -353,10 +363,12 @@ function renderSuppliers() {
       : emptyState('suppliers', 'Aún no hay proveedores', 'Registra el primero con Nuevo proveedor.');
     return;
   }
-  list.innerHTML = `<div class="table-wrap"><table class="data-table">
+  list.innerHTML = `<div class="table-wrap"><table class="data-table" role="table">
     <thead><tr><th scope="col">Proveedor</th><th scope="col">NIT o documento</th><th scope="col">Teléfono</th><th scope="col">Estado</th><th scope="col" class="actions">Acciones</th></tr></thead>
-    <tbody>${suppliers.map((supplier) => `<tr><td><strong>${escape(supplier.name)}</strong></td><td>${escape(supplier.taxId || '—')}</td><td>${escape(supplier.phone || '—')}</td>
-    <td><span class="stock-pill ${supplier.active ? '' : 'inactive'}"><i></i>${supplier.active ? 'Activo' : 'Inactivo'}</span></td>
+    <tbody>${suppliers.map((supplier) => `<tr><td><strong>${escape(supplier.name)}</strong></td>
+    ${recordCell('NIT o documento', escape(supplier.taxId || '—'))}
+    ${recordCell('Teléfono', escape(supplier.phone || '—'))}
+    ${recordCell('Estado', `<span class="stock-pill ${supplier.active ? '' : 'inactive'}"><i></i>${supplier.active ? 'Activo' : 'Inactivo'}</span>`)}
     <td class="actions"><button type="button" class="text-button" data-action="edit-supplier" data-id="${escape(supplier.id)}" aria-label="Editar ${escape(supplier.name)}">Editar</button></td></tr>`).join('')}</tbody>
     </table></div>`;
 }
@@ -448,9 +460,12 @@ function renderReceiptDraft() {
   receivingLineForm.inert = locked;
   updateReceivingSubmit();
   select('#receiving-units').textContent = String(receiptDraftUnits());
-  draft.innerHTML = !state.receiptDraft.length ? '<p>Agrega los artículos de esta entrada.</p>' : `<div class="table-wrap"><table class="data-table">
+  draft.innerHTML = !state.receiptDraft.length ? '<p>Agrega los artículos de esta entrada.</p>' : `<div class="table-wrap"><table class="data-table" role="table">
     <thead><tr><th scope="col">Producto</th><th scope="col">Presentación</th><th scope="col">Cantidad</th><th scope="col">Unidades</th><th scope="col" class="actions">Acciones</th></tr></thead>
-    <tbody>${state.receiptDraft.map((line, index) => `<tr><td><strong>${escape(line.name)}</strong></td><td>${labelFor(line.size)}</td><td>${line.quantity}</td><td>${line.size * line.quantity}</td>
+    <tbody>${state.receiptDraft.map((line, index) => `<tr><td><strong>${escape(line.name)}</strong></td>
+    ${recordCell('Presentación', labelFor(line.size))}
+    ${recordCell('Cantidad', line.quantity)}
+    ${recordCell('Unidades', line.size * line.quantity)}
     <td class="actions"><button type="button" class="text-button" data-action="remove-receipt-line" data-index="${index}" aria-label="Quitar ${escape(line.name)}" ${locked ? 'disabled' : ''}>${icon('trash')}</button></td></tr>`).join('')}</tbody>
     </table></div>`;
 }
@@ -571,7 +586,7 @@ function renderCart() {
   select('#cart-units').textContent = String(units);
   select('#cart-total').textContent = formatMoney(total);
   select('#mobile-total').textContent = formatMoney(total);
-  select('#mobile-cart-button').hidden = !lines.length;
+  mobileCartButton.hidden = !lines.length;
   select('[data-action="clear-cart"]').disabled = !lines.length;
   select('[data-action="checkout"]').disabled = !lines.length || !valid || state.productsStatus !== 'ready';
   body.innerHTML = lines.length
@@ -999,7 +1014,10 @@ const actions = {
   },
   'close-dialog': () => dialog.close(),
   'clear-cart'() { state.cart.clear(); renderCart(); },
-  'view-cart': () => select('#cart').scrollIntoView({ block: 'start' }),
+  'view-cart'() {
+    cart.focus({ preventScroll: true });
+    cart.scrollIntoView({ block: 'start' });
+  },
   'remove-line': (button) => changeCart(button.dataset.action, button.dataset.key),
   'decrease-line': (button) => changeCart(button.dataset.action, button.dataset.key),
   'increase-line': (button) => changeCart(button.dataset.action, button.dataset.key),
@@ -1013,6 +1031,9 @@ document.addEventListener('click', (event) => {
 dialog.addEventListener('cancel', (event) => {
   if (dialog.querySelector('form')?.dataset.busy === 'true') event.preventDefault();
 });
+new IntersectionObserver(([entry]) => {
+  mobileCartButton.classList.toggle('cart-in-view', entry.intersectionRatio >= 0.25);
+}, { threshold: 0.25 }).observe(cart);
 select('#catalog-search').addEventListener('input', renderCatalog);
 select('#inventory-search').addEventListener('input', renderInventory);
 select('#supplier-search').addEventListener('input', renderSuppliers);
