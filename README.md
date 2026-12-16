@@ -17,6 +17,15 @@ npm start -- --sin-demo
 
 Usa la misma ruta en los arranques siguientes. `--sin-demo` inicia un catálogo vacío al crear la base si no existe un JSON anterior para importar.
 
+## Desplegar en Coolify
+
+1. Crea una aplicación desde `https://github.com/JeanGoP/impalapos.git`, elige la rama `main` y el método **Dockerfile**. Usa `/` como directorio base, `/Dockerfile` como ubicación del Dockerfile y `3000` en **Ports Exposes**. [Guía de Dockerfile en Coolify](https://coolify.io/docs/applications/builds/dockerfile)
+2. En **Persistent Storage**, agrega un volumen llamado `impala-pos-data` con destino `/app/data`. Ahí se guarda `impala-pos.db` con el inventario, las fotos y el historial. Mantén una instancia del POS por volumen. [Volúmenes de Coolify](https://coolify.io/docs/core/persistent-storage/storage-mounts/volume-mounts)
+3. Configura el dominio HTTPS en Coolify. Para el acceso desde Internet, activa **HTTP Basic Authentication** en **General → Security → Authentication** y define las credenciales en el panel. [Autenticación en Coolify](https://coolify.io/docs/core/networking/proxy/traefik/basic-auth)
+4. Inicia el despliegue y revisa que el contenedor esté saludable. El Dockerfile comprueba `GET /healthz`. Usa esa comprobación dejando desactivada su sustitución en la sección **Healthcheck** de Coolify. [Comprobaciones de salud](https://coolify.io/docs/applications/configuration/health-checks)
+
+La primera ejecución con un volumen vacío crea una base SQLite vacía. Los despliegues siguientes reutilizan el mismo volumen.
+
 ## Vender y administrar existencias
 
 - En **Inventario**, crea o edita un producto. Puedes añadir, reemplazar o quitar su foto en JPG, PNG o WebP de hasta 5 MB. Usa **Agregar presentación** para indicar cuántas unidades trae y asignarle un precio. Usa 1 para vender por unidad.

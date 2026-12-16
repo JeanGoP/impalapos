@@ -159,7 +159,9 @@ const server = http.createServer(async (request, response) => {
       throw new RequestError(400, 'La ruta no es válida.');
     }
     if (pathname.includes('\0')) throw new RequestError(400, 'La ruta no es válida.');
-    if (pathname.startsWith('/api/')) {
+    if (pathname === '/healthz' && request.method === 'GET') {
+      sendJson(response, 200, { status: 'ok' });
+    } else if (pathname.startsWith('/api/')) {
       await api(request, response, pathname, searchParams);
     } else {
       await serveFile(request, response, pathname);
